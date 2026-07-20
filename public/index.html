@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="color-scheme" content="dark" />
+<title>where's will?</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: radial-gradient(1200px 600px at 50% -10%, #1c2240 0%, #0e1018 55%, #0a0c12 100%);
+    background-attachment: fixed;
+    color: #e7eaf3;
+    min-height: 100vh;
+    padding: 2rem 1rem 4rem;
+  }
+  .wrap { max-width: 640px; margin: 0 auto; }
+  header { text-align: center; margin-bottom: 1.75rem; }
+  header h1 { font-size: 1.7rem; letter-spacing: -0.02em; }
+  header p { color: #8b93ab; margin-top: 0.35rem; font-size: 0.95rem; }
+
+  .now {
+    background: linear-gradient(135deg, #4f6ef7, #7c5cf0);
+    color: #fff;
+    border-radius: 16px;
+    padding: 1.1rem 1.3rem;
+    margin-bottom: 1.5rem;
+    box-shadow: 0 8px 28px rgba(79, 110, 247, 0.35);
+  }
+  .now .label {
+    font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.12em;
+    opacity: 0.85; margin-bottom: 0.3rem;
+  }
+  .now .title { font-size: 1.25rem; font-weight: 650; }
+  .now .meta { opacity: 0.9; font-size: 0.9rem; margin-top: 0.25rem; }
+
+  .day { margin-bottom: 1.4rem; }
+  .day h2 {
+    font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.1em;
+    color: #6d7590; margin: 0 0.25rem 0.5rem;
+  }
+  .event {
+    background: #171b26;
+    border: 1px solid #232839;
+    border-radius: 14px;
+    padding: 0.85rem 1.05rem;
+    margin-bottom: 0.55rem;
+    display: flex;
+    gap: 0.9rem;
+    align-items: baseline;
+  }
+  .event .time {
+    flex: 0 0 5.2rem;
+    font-variant-numeric: tabular-nums;
+    font-size: 0.85rem;
+    color: #8fa3ff;
+    font-weight: 600;
+  }
+  .event .title { font-weight: 550; font-size: 0.98rem; }
+  .event .loc { color: #6d7590; font-size: 0.83rem; margin-top: 0.15rem; }
+
+  .empty, .error {
+    text-align: center; color: #8b93ab; padding: 3rem 1rem; font-size: 1rem;
+  }
+  footer {
+    text-align: center; color: #565d75; font-size: 0.78rem; margin-top: 2.5rem;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>where's will? 💜</h1>
+    <p>hi jolene :) here's the next two weeks, straight from his calendar</p>
+  </header>
+  <div id="app"><p class="empty">Loading...</p></div>
+  <footer id="footer"></footer>
+</div>
+
+<script>
+const timeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+const dayFmt = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+
+function dayLabel(d) {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const that = new Date(d); that.setHours(0, 0, 0, 0);
+  const diff = Math.round((that - today) / 86400000);
+  if (diff === 0) return 'Today';
+  if (diff === 1) return 'Tomorrow';
+  return dayFmt.format(d);
+}
+
+function esc(s) {
+  const div = document.createElement('div');
+  div.textContent = s;
+  return div.innerHTML;
+}
+
+async function load() {
+  const app = document.getElementById('app');
+  try {
+    const res = await fetch('events.json', { cache: 'no-store' });
+    if (!res.ok) throw new Error('bad status');
+    const { events, generatedAt } = await res.json();
+    const now = new Date();
+
+    // The feed only ever contains events that were upcoming at build time,
+    // but a scheduled rebuild may be up to half an hour behind, so also hide
+    // anything that has ended since then.
+    const live = events.filter(e => new Date(e.end) > now);
+
+    let html = '';
+
+    const current = live.find(e => !e.allDay && new Date(e.start) <= now && now < new Date(e.end));
+    if (current) {
+      html += `<div class="now">
+        <div class="label">Right now</div>
+        <div class="title">${esc(current.title)}</div>
+        <div class="meta">until ${timeFmt.format(new Date(current.end))}${current.location ? ' · ' + esc(current.location) : ''}</div>
+      </div>`;
+    }
+
+    const upcoming = live.filter(e => e !== current);
+    if (!upcoming.length && !current) {
+      html = '<p class="empty">Nothing on the calendar. He\'s all yours 😌</p>';
+    } else {
+      const byDay = new Map();
+      for (const e of upcoming) {
+        const label = dayLabel(new Date(e.start));
+        if (!byDay.has(label)) byDay.set(label, []);
+        byDay.get(label).push(e);
+      }
+      for (const [label, list] of byDay) {
+        html += `<div class="day"><h2>${esc(label)}</h2>`;
+        for (const e of list) {
+          const time = e.allDay ? 'All day' : timeFmt.format(new Date(e.start));
+          html += `<div class="event">
+            <div class="time">${esc(time)}</div>
+            <div>
+              <div class="title">${esc(e.title)}</div>
+              ${e.location ? `<div class="loc">${esc(e.location)}</div>` : ''}
+            </div>
+          </div>`;
+        }
+        html += '</div>';
+      }
+    }
+
+    app.innerHTML = html;
+    document.getElementById('footer').textContent =
+      'Calendar last synced ' + timeFmt.format(new Date(generatedAt)) + ' · updates every 30 min';
+  } catch (err) {
+    app.innerHTML = '<p class="error">Couldn\'t load the calendar right now. Try a refresh.</p>';
+  }
+}
+
+load();
+setInterval(load, 5 * 60 * 1000);
+</script>
+</body>
+</html>

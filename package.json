@@ -1,0 +1,17 @@
+{
+  "name": "whereami",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A little dashboard so Jolene can see what Will is up to (upcoming events only)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "build": "node scripts/build-events.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "moment-timezone": "^0.5.45",
+    "node-ical": "^0.18.0"
+  }
+}
